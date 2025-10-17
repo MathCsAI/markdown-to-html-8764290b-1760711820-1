@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown to HTML Converter</title>
+    
+    <!-- CRITICAL: CDN for Highlight.js CSS theme -->
+    <!-- This provides the styling for the syntax-highlighted code blocks. -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+    
+    <style>
+        /* Basic styling for a clean, responsive, and professional look */
+        body {
+            font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f7f6;
+            color: #333;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        .container {
+            max-width: 960px;
+            margin: 20px auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+        h1, h2, h3, h4, h5, h6 {
+            color: #2c3e50;
+            margin-top: 1.5em;
+            margin-bottom: 0.8em;
+            line-height: 1.2;
+        }
+        h1 { font-size: 2.2em; }
+        h2 { font-size: 1.8em; }
+        h3 { font-size: 1.5em; }
+        p {
+            margin-bottom: 1em;
+        }
+        ul, ol {
+            margin-bottom: 1em;
+            padding-left: 20px;
+        }
+        /* Style for preformatted code blocks */
+        pre {
+            background-color: #f6f8fa; /* Light grey background for code */
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto; /* Enable horizontal scrolling for long lines */
+            margin-bottom: 1.5em;
+        }
+        /* Style for inline code */
+        code {
+            font-family: 'Fira Code', 'Cascadia Code', 'Consolas', 'Monaco', monospace;
+            background-color: #eef;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-size: 0.9em;
+        }
+        /* Ensure code inside pre blocks doesn't get additional background/padding */
+        pre code {
+            background-color: transparent;
+            padding: 0;
+            font-size: 1em; /* Reset font size for pre code */
+        }
+        #markdown-output {
+            margin-top: 25px;
+            border-top: 1px solid #eee;
+            padding-top: 25px;
+        }
+        
+        /* Loading spinner styling */
+        .loader {
+            border: 5px solid #f3f3f3; /* Light grey */
+            border-top: 5px solid #3498db; /* Blue */
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 30px auto;
+            display: none; /* Hidden by default */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Error message styling */
+        .error-message {
+            color: #d9534f; /* Red */
+            background-color: #fdf7f7; /* Light red background */
+            border: 1px solid #f5c6cb; /* Red border */
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            display: none; /* Hidden by default */
+            font-weight: bold;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            body {
+                padding: 15px;
+            }
+            .container {
+                margin: 10px auto;
+                padding: 20px;
+            }
+            h1 { font-size: 1.8em; }
+            h2 { font-size: 1.5em; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Static Markdown Page Renderer</h1>
+        <p>This application demonstrates client-side rendering of a static Markdown document to HTML using <code>marked.js</code>, with syntax highlighting provided by <code>highlight.js</code>.</p>
+
+        <!-- Loading spinner element -->
+        <div class="loader" id="loader"></div>
+        <!-- Error message display area -->
+        <div class="error-message" id="errorMessage" aria-live="assertive"></div>
+
+        <section id="markdown-output">
+            <!-- Initial content for loading state -->
+            <p><strong>Loading Markdown content... Please wait.</strong></p>
+        </section>
+    </div>
+
+    <!-- CRITICAL: CDN for marked.js library -->
+    <!-- Used for converting Markdown text to HTML. -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- CRITICAL: CDN for highlight.js library -->
+    <!-- Used for applying syntax highlighting to code blocks within the HTML. -->
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11/highlight.min.js"></script>
+
+    <script>
+        // CRITICAL: The Markdown content provided as a data URI attachment.
+        // This string contains the base64 encoded 'input.md' file.
+        const inputMarkdownDataURI = "data:text/markdown;base64,IyBTYW1wbGUgRG9jdW1lbnQKVGhpcyBpcyBhICoqc2FtcGxlKiogbWFya2Rvd24gZG9jdW1lbnQgd2l0aDoKLSBMaXN0cwotIENvZGUgYmxvY2tzCgpgYGBweXRob24KZGVmIGhlbGxvKCk6CiAgICBwcmludCgiSGVsbG8sIFdvcmxkISIpCmBgYAo=";
+
+        // Get references to DOM elements for manipulation
+        const markdownOutput = document.getElementById('markdown-output');
+        const loader = document.getElementById('loader');
+        const errorMessage = document.getElementById('errorMessage');
+
+        /**
+         * Decodes a base64-encoded data URI to its plain string content.
+         * This function handles the parsing of the data URI format.
+         * @param {string} dataUri - The full data URI string (e.g., "data:text/plain;base64,...").
+         * @returns {string} The decoded string content.
+         * @throws {Error} If the data URI is invalid or decoding fails.
+         */
+        function decodeDataURI(dataUri) {
+            try {
+                // Split the data URI at the comma to separate metadata from base64 content
+                const parts = dataUri.split(',');
+                if (parts.length !== 2) {
+                    throw new Error('Invalid data URI format: Missing comma or content.');
+                }
+                const base64Content = parts[1];
+                // Use atob() to decode the base64 string
+                return atob(base64Content);
+            } catch (error) {
+                console.error('Error decoding data URI:', error);
+                throw new Error(`Failed to decode data URI: ${error.message}. Please check the format.`);
+            }
+        }
+
+        /**
+         * Renders Markdown text into the #markdown-output element and applies syntax highlighting.
+         * This function orchestrates the conversion and display process, including error handling
+         * and loading states.
+         * @param {string} markdownText - The Markdown text to be converted and displayed.
+         */
+        async function renderMarkdown(markdownText) {
+            // Show the loader and hide any previous error messages
+            loader.style.display = 'block';
+            errorMessage.style.display = 'none';
+            markdownOutput.innerHTML = '<p>Converting Markdown to HTML...</p>'; // Update output area with a temporary message
+
+            try {
+                // CRITICAL: Configure marked.js to integrate with highlight.js.
+                // This tells marked.js to use highlight.js for syntax highlighting
+                // when it encounters code blocks (```language ... ```).
+                marked.setOptions({
+                    // The highlight function is called by marked.js for each code block.
+                    highlight: function(code, lang) {
+                        // Check if the specified language is valid for highlight.js, otherwise default to plaintext.
+                        const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+                        // Highlight the code and return the HTML string.
+                        return hljs.highlight(code, { language }).value;
+                    },
+                    langPrefix: 'hljs language-', // Add the 'hljs' and 'language-' classes for highlight.js styling
+                    gfm: true, // Enable GitHub Flavored Markdown (tables, task lists, etc.)
+                    breaks: true // Convert newlines to <br> tags in paragraphs (like GitHub)
+                });
+
+                // Convert the Markdown text to HTML using marked.js
+                const htmlContent = marked.parse(markdownText);
+                
+                // Inject the generated HTML into the designated output element
+                markdownOutput.innerHTML = htmlContent;
+
+                // CRITICAL: After the HTML content is injected into the DOM,
+                // tell highlight.js to find and highlight all code blocks.
+                // This is crucial for any code blocks that might not have been processed
+                // directly by marked.js's `highlight` option or for robustness.
+                hljs.highlightAll();
+
+            } catch (error) {
+                console.error("Error rendering markdown:", error);
+                // Display a user-friendly error message
+                errorMessage.textContent = `Error rendering content: ${error.message}. Please check the browser console for more details.`;
+                errorMessage.style.display = 'block';
+                // Provide fallback content in the output area
+                markdownOutput.innerHTML = '<p style="color: #d9534f; font-weight: bold;">Failed to render the Markdown content.</p>';
+            } finally {
+                // Ensure the loader is hidden regardless of success or failure
+                loader.style.display = 'none';
+            }
+        }
+
+        // Initialize the application once the entire DOM is loaded.
+        // This ensures all elements and libraries are available before script execution.
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                // Decode the Markdown content from the embedded data URI
+                const markdownContent = decodeDataURI(inputMarkdownDataURI);
+
+                // Start the rendering process with the decoded Markdown
+                renderMarkdown(markdownContent);
+            } catch (error) {
+                console.error("Application initialization failed:", error);
+                // Display a critical error if the application cannot even start
+                errorMessage.textContent = `Application failed to load initial content: ${error.message}`;
+                errorMessage.style.display = 'block';
+                loader.style.display = 'none'; // Ensure loader is hidden
+                markdownOutput.innerHTML = '<p style="color: #d9534f; font-weight: bold;">Application could not load essential content. Please check the data source.</p>';
+            }
+        });
+    </script>
+</body>
+</html>
